@@ -18,6 +18,7 @@ script imprime no fim.
 
 from __future__ import annotations
 
+import os
 import argparse
 import subprocess
 import sqlite3
@@ -29,15 +30,32 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 BASE = Path(__file__).resolve().parent
+
+
+def _python() -> str:
+    """Um interpretador que se possa LANÇAR.
+
+    No Python da Store, `sys.executable` aponta para dentro do pacote e o
+    Windows recusa abri-lo como filho (WinError 2). O atalho de
+    `WindowsApps` é o mesmo Python e abre. Medido em 30/12/2026.
+    """
+    atalho = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WindowsApps" / (
+        f"python{sys.version_info.major}.{sys.version_info.minor}.exe")
+    if "WindowsApps" in sys.executable and os.path.lexists(atalho):
+        return str(atalho)
+    return sys.executable
+
+
+PYTHON = _python()
 BANCO = BASE / "acervo.db"
 PYTHON_OCR = BASE / ".venv-ocr" / "Scripts" / "python.exe"
 
 PASSOS = [
-    ("baixando o que falta do portal", [sys.executable, "baixar_diarios.py",
+    ("baixando o que falta do portal", [PYTHON, "baixar_diarios.py",
                                         "--fonte", "municipio"]),
-    ("extraindo o texto nativo", [sys.executable, "extrair_texto.py"]),
+    ("extraindo o texto nativo", [PYTHON, "extrair_texto.py"]),
     ("reconhecendo as páginas digitalizadas", [str(PYTHON_OCR), "ocr_paginas.py"]),
-    ("segmentando as edições em atos", [sys.executable, "segmentar_atos.py"]),
+    ("segmentando as edições em atos", [PYTHON, "segmentar_atos.py"]),
 ]
 
 
@@ -73,16 +91,16 @@ def main() -> int:
     global PASSOS
     if not PYTHON_OCR.exists():
         checagem = subprocess.run(
-            [sys.executable, "-c", "import pymupdf"],
+            [PYTHON, "-c", "import pymupdf"],
             cwd=BASE, capture_output=True)
         if checagem.returncode != 0:
             print(f"venv do OCR não encontrado em {PYTHON_OCR}, e este "
-                  f"intérprete não tem pymupdf: {sys.executable}",
+                  f"intérprete não tem pymupdf: {PYTHON}",
                   file=sys.stderr)
             return 2
-        print(f"venv do OCR ausente; o OCR vai rodar com {sys.executable}\n")
+        print(f"venv do OCR ausente; o OCR vai rodar com {PYTHON}\n")
         PASSOS = [
-            (d, [sys.executable if c[0] == str(PYTHON_OCR) else c[0], *c[1:]])
+            (d, [PYTHON if c[0] == str(PYTHON_OCR) else c[0], *c[1:]])
             for d, c in PASSOS
         ]
 
@@ -124,7 +142,7 @@ def main() -> int:
         con.close()
         print("\n── preparando o pacote para publicação")
         subprocess.run(
-            [sys.executable, "preparar_release.py", args.release],
+            [PYTHON, "preparar_release.py", args.release],
             cwd=Path.home() / "projetos" / "diarios-mesquita",
         )
     else:

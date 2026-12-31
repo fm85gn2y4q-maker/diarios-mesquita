@@ -188,6 +188,10 @@ def achar_cabecalho(linha: str, anterior: str, proxima: str) -> dict | None:
         if CONTINUA_ORACAO.search(anterior) or not CONFIRMA.match(proxima):
             return None
 
+    elif CITA_ANTES.search(anterior) and (
+            not PROVA.match(proxima) or re.search(r"por\s+meio\s+do$", anterior, re.IGNORECASE)):
+        return None   # caixa alta, mas a frase anterior ficou aberta: citacao
+
     ano = ano_barra or ano_extenso
     return {
         "especie": _especie(especie_bruta),
@@ -196,6 +200,66 @@ def achar_cabecalho(linha: str, anterior: str, proxima: str) -> dict | None:
         "ano": int(ano) if ano else None,
         "data_ato": _data_do_ato(dia, mes, ano_extenso),
         "cabecalho": " ".join(linha.split()),
+    }
+
+
+# --- PILOTO 30/12/2026: segunda regra, para as formas que a primeira recusa ---
+# Medidas no acervo inteiro (345 formas), nao imaginadas: "N.º", data sem o
+# primeiro "DE", asterisco de republicacao, orgao antes ou depois do numero,
+# data quebrada em duas linhas. Exige sempre caixa alta, o "N" de numero e
+# prova no que vem abaixo; citacao continua recusada.
+_MES = r"(?:JANEIRO|FEVEREIRO|MAR[ÇC]O|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)"
+AMPLO = re.compile(
+    r"^[\s*]*(?P<esp>" + ESPECIES + r")"
+    r"(?P<pre>(?:\s+(?:D[OAE]\s+)?[A-ZÀ-Ý][A-ZÀ-Ý/\-]{1,19}){0,3})"
+    r"\s*N\s*\.?\s*[º°o]?\s*\.?\s*(?P<num>" + NUMERO + r")(?!\d)"   # sem isto "Nº 1095 DE NOVEMBRO" virava 109, dia 5
+    r"(?:\s*/\s*(?P<ano1>\d{4})(?!\d))?"
+    r"(?P<suf>(?:\s*[/–\-]\s*[A-ZÀ-Ý]{2,12}){0,3}|\s+SEM[A-Z]{2,8})"
+    r"(?:\s*/\s*(?P<ano2>\d{4}))?"
+    r"(?:\s*,?\s*(?:DE\s+)?(?:(?P<dia>\d{1,2})\s*[º°o]?\s*(?:DE\s+)?)?(?P<mes>" + _MES + r")\s*,?\s*(?:DE\s+)?(?P<ano3>\d{4}))?"
+    r"(?:\s+DE\s+(?P<ano4>\d{4}))?"
+    r"\s*[.,;]?\s*$", re.IGNORECASE)
+DATA_ABERTA = re.compile(r"(?:\bDE|\d{1,2}[º°]?|" + _MES + r")\s*$", re.IGNORECASE)
+RESTO_DATA = re.compile(r"^(?:DE\s+)?(?:" + _MES + r"\s+(?:DE\s+)?)?\d{4}\s*\.?$", re.IGNORECASE)
+ERRATA = re.compile(r"(?:leia[\s-]*se|onde\s+se\s+l[êe])\s*:?$", re.IGNORECASE)
+CITA_ANTES = re.compile(r"(?:,|\b(?:de|do|da|dos|das|no|na|o|a|e|ao|pelo|pela|com|conforme|vide|disposto|termos)|art\.?\s*\d+º?)$", re.IGNORECASE)
+PROVA = re.compile(CONFIRMA.pattern + r"|^\s*(?:PREFEITURA\s+MUNICIPAL|CONCESS[ÃA]O|AUTORIZ[AO]|NOMEI?A|EXONERA|DESIGNA|TORNA|DECLARA|REGULAMENTA|AUTORIA|ABRE|APROVA|ESTABELECE|HOMOLOGA|PRORROGA|CONVOCA|RESULTADO|A\s*$|O\s*$|[OA]\s+(?:NÚCLEO|COMISS|CONTROLADOR|SUBSECRET|CHEFE|CÂMARA)|CONSIDERA|§|EMENTA)", re.IGNORECASE)
+
+
+def achar_amplo(linha: str, anterior: str, proximas: list[str]) -> dict | None:
+    """Cabecalho nas grafias que a regra principal nao preve."""
+    prox = [x for x in proximas if x]
+    achado, usadas = AMPLO.match(linha), 0
+    if prox and RESTO_DATA.match(prox[0]) and DATA_ABERTA.search(linha):
+        junto = AMPLO.match(linha + " " + prox[0])
+        if junto and junto["mes"]:
+            achado, usadas = junto, 1
+    if not achado:
+        return None
+    rotulo = achado["esp"] + achado["pre"]
+    if rotulo != rotulo.upper() or CITA_ANTES.search(anterior):
+        return None
+    pre = " ".join(achado["pre"].upper().split())
+    if re.search(r"\b(FEDERAL|ESTADUAL)\b", pre):
+        return None
+    # Orgao no proprio cabecalho ja o distingue da citacao; sem ele, exige prova embaixo.
+    tem_orgao = (pre and pre != "MUNICIPAL") or achado["suf"]
+    if not tem_orgao and not any(PROVA.match(x) for x in prox[usadas:usadas + 3]):
+        return None
+    if "MUNICIPAL" in pre and not achado["mes"]:
+        return None
+    ano = achado["ano1"] or achado["ano2"] or achado["ano3"] or achado["ano4"]
+    if not ano and not achado["suf"]:   # sem ano so se aceita com o orgao colado ao numero
+        return None
+    suf = "/".join(x for x in re.split(r"[\s/–\-]+", achado["suf"].upper()) if x)
+    pre = re.sub(r"^D[OAE] ", "", pre).replace("MUNICIPAL", "").strip()
+    return {
+        "especie": _especie(achado["esp"]),
+        "orgao": (pre or suf) or None,
+        "numero": achado["num"].replace(".", "").lstrip("0") or achado["num"],
+        "ano": int(ano) if ano else None,
+        "data_ato": _data_do_ato(achado["dia"], (achado["mes"] or "").lower().replace("marco", "março"), achado["ano3"]),
+        "cabecalho": " ".join((linha + (" " + prox[0] if usadas else "")).split()),
     }
 
 
@@ -226,6 +290,10 @@ def segmentar_edicao(paginas: list[sqlite3.Row]) -> list[dict]:
         proxima = next((l for l, _, _ in linhas[i + 1:i + 4] if l), "")
         anterior = next((l for l, _, _ in reversed(linhas[max(0, i - 3):i]) if l), "")
         campos = achar_cabecalho(linha, anterior, proxima)
+        if campos and ERRATA.search(anterior):   # "Leia-se:" e correcao de ato ja publicado
+            campos["errata"] = True
+        if not campos and not ERRATA.search(anterior):
+            campos = achar_amplo(linha, anterior, [l for l, _, _ in linhas[i + 1:i + 9]])
         if campos:
             marcos.append((i, campos))
 
@@ -235,6 +303,7 @@ def segmentar_edicao(paginas: list[sqlite3.Row]) -> list[dict]:
         corpo = linhas[inicio:fim]
         texto = "\n".join(l for l, _, _ in corpo if l)
         origens = {o for l, _, o in corpo if l}
+        errata = campos.pop("errata", False)
         atos.append({
             **campos,
             "pagina_inicial": corpo[0][1],
@@ -244,7 +313,7 @@ def segmentar_edicao(paginas: list[sqlite3.Row]) -> list[dict]:
             "origem_texto": ("pdf" if origens == {"pdf"}
                              else "ocr" if origens <= {"ocr_local", "ocr_sem_texto"}
                              else "misto"),
-            "tem_retificacao": int(bool(RETIFICACAO.search(texto))),
+            "tem_retificacao": int(errata or bool(RETIFICACAO.search(texto))),
         })
     return atos
 

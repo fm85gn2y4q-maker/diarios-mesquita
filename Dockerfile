@@ -26,9 +26,9 @@ COPY diarios/ ./diarios/
 #
 # Publicar acervo novo é rodar `python preparar_release.py <versão>`, anexar o
 # .gz à release e trocar estas duas linhas.
-# Acervo v1.1.0, de 03/08/2026: 2.659 edições, 27.931 páginas, 17.765 atos.
-ARG ACERVO=https://github.com/fm85gn2y4q-maker/diarios-mesquita/releases/download/v2026.12.02/diarios-mesquita-v2026.12.02.db.gz
-ARG ACERVO_SHA256=586d8878fbf27a250070e3a131582972898cc5ec0e8ce15988e8992f7066e6a0
+# Acervo v2026.12.30: 2.756 edições, 28.847 páginas, 19.812 atos.
+ARG ACERVO=https://github.com/fm85gn2y4q-maker/diarios-mesquita/releases/download/v2026.12.30/diarios-mesquita-v2026.12.30.db.gz
+ARG ACERVO_SHA256=cb467d1817772f0462e8f8a05b6dd22a03a4c74ca46f25c4c1922bae7133f491
 COPY instalar_acervo.py ./
 RUN python instalar_acervo.py "$ACERVO" dados/diarios.sqlite "$ACERVO_SHA256"
 

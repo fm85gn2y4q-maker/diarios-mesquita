@@ -169,3 +169,36 @@ def test_origem_mista_quando_o_ato_cruza_pagina_digitalizada():
         _pagina(2, "RESUMO GERAL DA RECEITA 2020", origem="ocr_local"),
     ]
     assert segmentar_edicao(paginas)[0]["origem_texto"] == "misto"
+
+
+# -- piloto 30/12/2026: grafias que a primeira regra recusava ------------------
+
+@pytest.mark.parametrize("texto,especie,orgao,numero,ano,data", [
+    ("DECRETO Nº 3.796, 07 DE NOVEMBRO DE 2025\n“Dispõe sobre o fluxo", "decreto", None, "3796", 2025, "2025-11-07"),
+    ("DECRETO N.º 2095 DE 24 DE MAIO DE 2017\nO PREFEITO MUNICIPAL", "decreto", None, "2095", 2017, "2017-05-24"),
+    ("LEI COMPLEMENTAR Nº 29 DE 12 DE JUNHO DE\n2019.\nCria a lei anticorrupção", "lei_complementar", None, "29", 2019, "2019-06-12"),
+    ("RESOLUÇÃO DO CMS Nº 005 DE 17 DE MARÇO DE 2026\nO CONSELHO", "resolucao", "CMS", "5", 2026, "2026-03-17"),
+    ("PORTARIA Nº 014/2024/SEMMISP/DLCA\nCONCESSÃO DE LICENÇA", "portaria", "SEMMISP/DLCA", "14", 2024, None),
+    ("RESOLUÇÃO Nº 54/SUBAS\nA SUBSECRETARIA", "resolucao", "SUBAS", "54", None, None),
+])
+def test_grafias_novas(texto, especie, orgao, numero, ano, data):
+    a = segmentar_edicao([_pagina(1, texto)])
+    assert len(a) == 1
+    assert (a[0]["especie"], a[0]["orgao"], a[0]["numero"], a[0]["ano"], a[0]["data_ato"]) == (especie, orgao, numero, ano, data)
+
+
+def test_decreto_federal_citado_continua_recusado():
+    assert segmentar_edicao([_pagina(1, "bem como o disposto no\nDECRETO Nº 10.282, DE 20 DE MARÇO DE 2020\ne alterações")]) == []
+
+
+def test_errata_fica_no_indice_marcada():
+    a = segmentar_edicao([_pagina(1, "Leia-se:\nDECRETO Nº 3.421, DE 24 DE ABRIL DE 2023\nMesquita, 03 de maio de 2023.")])
+    assert a[0]["tem_retificacao"] == 1
+
+
+def test_numero_nao_perde_o_ultimo_algarismo():
+    """DOM 23/11/2018: cabecalho sem o dia fazia a Lei 1095 virar Lei 109."""
+    from segmentar_atos import achar_amplo
+    for n in ("1095", "1096", "1097", "1098"):
+        c = achar_amplo(f"LEI Nº {n} DE NOVEMBRO DE 2018.", "", ["Autor: Poder Executivo"])
+        assert c and (c["numero"], c["ano"], c["data_ato"]) == (n, 2018, None)

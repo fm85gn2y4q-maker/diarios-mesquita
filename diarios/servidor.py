@@ -95,7 +95,7 @@ e o começo de um extrato de contrato.
 Por isso há duas buscas, e escolher errado gera erro de sentido:
 
 - `pesquisar_atos` devolve o **ato delimitado** — portaria, decreto, lei, lei
-  complementar e resolução, 17.755 deles, com número, órgão emissor, ementa e
+  complementar e resolução, 19.812 deles, com número, órgão emissor, ementa e
   o intervalo de páginas. Use esta quando a pergunta for sobre um ato.
 - `pesquisar_publicacoes` devolve a **página**. Use quando `pesquisar_atos` não
   achar, ou quando a matéria não for um ato numerado.
@@ -145,7 +145,7 @@ menção acha isso.
 DUAS ORIGENS DE TEXTO, DUAS CONFIANÇAS
 
 - `texto nativo do PDF`: o que a Prefeitura gerou. Fiel.
-- `reconhecido por OCR`: 4.113 das 27.921 páginas são digitalização, e passaram
+- `reconhecido por OCR`: 4.230 das 28.847 páginas são digitalização, e passaram
   por reconhecimento óptico. O corpo do texto sai bom, mas cabeçalho estilizado
   vira "2OI6", e número em tabela é onde o OCR mais erra.
 
